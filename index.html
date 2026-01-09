@@ -962,6 +962,12 @@
     // ===========================
     async function handleRegister(e) {
       e.preventDefault();
+      
+      // Disable submit button to prevent double submission
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating Account...';
+      
       const username = document.getElementById('registerUsername').value.trim();
       const email = document.getElementById('registerEmail').value.trim();
       const password = document.getElementById('registerPassword').value;
@@ -969,39 +975,51 @@
       // Validate username
       if (username.length < 3) {
         showError('registerError', 'Username must be at least 3 characters long');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Account';
         return;
       }
 
       if (!/^[a-zA-Z0-9_]+$/.test(username)) {
         showError('registerError', 'Username can only contain letters, numbers, and underscores');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Account';
         return;
       }
 
       try {
         // Check if username is available
+        console.log('Checking username availability...');
         const available = await isUsernameAvailable(username);
         if (!available) {
           showError('registerError', 'Username is already taken');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Create Account';
           return;
         }
 
+        console.log('Creating user account...');
         // Create user account
         const userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
 
-        // Create user data in database
+        console.log('Saving user data to database...');
+        // Create user data in database - removing friends object initially
         await set(ref(database, `users/${user.uid}`), {
           uid: user.uid,
           username: username,
           email: email,
           veraCash: 100,
-          friends: {},
           createdAt: Date.now()
         });
 
-        console.log('User registered successfully');
+        console.log('User registered successfully!');
+        // Button will be re-enabled when auth state changes
       } catch (error) {
         console.error('Registration error:', error);
+        console.error('Error code:', error.code);
+        console.error('Error message:', error.message);
+        
         let errorMessage = 'Registration failed. Please try again.';
         if (error.code === 'auth/email-already-in-use') {
           errorMessage = 'Email is already in use';
@@ -1009,8 +1027,14 @@
           errorMessage = 'Password should be at least 6 characters';
         } else if (error.code === 'auth/invalid-email') {
           errorMessage = 'Invalid email address';
+        } else if (error.code === 'PERMISSION_DENIED') {
+          errorMessage = 'Database permission denied. Please check Firebase rules.';
+        } else {
+          errorMessage = `Error: ${error.message}`;
         }
         showError('registerError', errorMessage);
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Create Account';
       }
     }
 
